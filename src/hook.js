@@ -52,7 +52,7 @@ function lastMessageFromTranscript(file) {
 function quotaLine(label, win, now, reason) {
   const st = lib.windowStatus(win, now);
   if (!st) return `${label}: cuota no disponible${reason ? ` (${reason})` : ''}`;
-  return `${label}: ${lib.formatPercent(st.remaining)} restante (reinicia ${lib.formatBogota(st.resetsAtMs)})`;
+  return `${label}: ${lib.formatPercent(st.used)} consumido (reinicia ${lib.formatBogota(st.resetsAtMs)})`;
 }
 
 // Elige la cuota de cada ventana: primero el dato de la statusline; si no

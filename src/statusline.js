@@ -55,7 +55,7 @@ function defaultLine(input) {
   const rl = input.rate_limits || {};
   const fmt = (label, w) => {
     const st = lib.windowStatus(w);
-    return st ? `${label} ${lib.formatPercent(st.remaining)}` : `${label} --`;
+    return st ? `${label} ${lib.formatPercent(st.used)}` : `${label} --`;
   };
   return `${project} | ${fmt('5h', rl.five_hour)} | ${fmt('7d', rl.seven_day)}`;
 }

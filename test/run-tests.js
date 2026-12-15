@@ -121,8 +121,8 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     assert.strictEqual(lines[0], '✅ Mi-proyecto terminó');
     assert.ok(Array.from(lines[2]).length <= 300, `extracto de ${Array.from(lines[2]).length}`);
     assert.ok(lines[2].endsWith('…'));
-    assert.match(msg, /Cuota 5 h: 76\.5% restante \(reinicia \S+ \d\d\/\d\d \d\d:\d\d\)/);
-    assert.match(msg, /Cuota semanal: 58\.8% restante/);
+    assert.match(msg, /Cuota 5 h: 23\.5% consumido \(reinicia \S+ \d\d\/\d\d \d\d:\d\d\)/);
+    assert.match(msg, /Cuota semanal: 41\.2% consumido/);
     const expected = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(reset5 * 1000));
     assert.ok(msg.includes(expected), `esperaba la hora ${expected} en:\n${msg}`);
     console.log(`\nEjemplo de mensaje Stop:\n${msg}\n`);
@@ -135,7 +135,7 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     writeCache({ five_hour: { used_percentage: 90, resets_at: nowS() - 60 }, seven_day: { used_percentage: 10, resets_at: reset7 } });
     const m = stopMsg();
     assert.match(m, /Cuota 5 h: cuota no disponible/);
-    assert.match(m, /Cuota semanal: 90% restante/);
+    assert.match(m, /Cuota semanal: 10% consumido/);
   });
 
   await test('sin archivo de cuota → "cuota no disponible" en ambas', () => {
@@ -151,11 +151,11 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
       seven_day: { used_percentage: 20, resets_at: Date.now() + 86400e3 },
     });
     let m = stopMsg();
-    assert.match(m, /Cuota 5 h: 50% restante/);
-    assert.match(m, /Cuota semanal: 80% restante/);
+    assert.match(m, /Cuota 5 h: 50% consumido/);
+    assert.match(m, /Cuota semanal: 20% consumido/);
     writeCache({ five_hour: { used_percentage: 5, resets_at: String(reset5) }, seven_day: { used_percentage: null, resets_at: reset7 } });
     m = stopMsg();
-    assert.match(m, /Cuota 5 h: 95% restante/);
+    assert.match(m, /Cuota 5 h: 5% consumido/);
     assert.match(m, /Cuota semanal: cuota no disponible/);
   });
 
@@ -183,7 +183,7 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     const saved = fs.readFileSync(state, 'utf8');
     fs.writeFileSync(state, JSON.stringify({ previousStatusLine: null }));
     const r = statusline(slPayload);
-    assert.strictEqual(r.stdout.trim(), 'mi-proyecto | 5h 76.5% | 7d 58.8%');
+    assert.strictEqual(r.stdout.trim(), 'mi-proyecto | 5h 23.5% | 7d 41.2%');
     fs.writeFileSync(state, saved);
   });
 
@@ -242,8 +242,8 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     assert.strictEqual(code, 0);
     assert.strictEqual(hits, 1);
     assert.strictEqual(lastAuth, `Bearer ${FAKE_OAUTH}`);
-    assert.match(out, /Cuota 5 h: 88% restante \(reinicia /);
-    assert.match(out, /Cuota semanal: 70% restante \(reinicia /);
+    assert.match(out, /Cuota 5 h: 12% consumido \(reinicia /);
+    assert.match(out, /Cuota semanal: 30% consumido \(reinicia /);
     assert.ok(!out.includes(FAKE_OAUTH));
   });
 
@@ -252,13 +252,13 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     hits = 0;
     let { out } = await hookAsync({ cwd: '/p/demo' });
     assert.strictEqual(hits, 1);
-    assert.match(out, /Cuota 5 h: 60% restante/);
-    assert.match(out, /Cuota semanal: 70% restante/);
+    assert.match(out, /Cuota 5 h: 40% consumido/);
+    assert.match(out, /Cuota semanal: 30% consumido/);
     writeCache({ five_hour: { used_percentage: 40, resets_at: reset5 }, seven_day: { used_percentage: 50, resets_at: reset7 } });
     hits = 0;
     ({ out } = await hookAsync({ cwd: '/p/demo' }));
     assert.strictEqual(hits, 0);
-    assert.match(out, /Cuota semanal: 50% restante/);
+    assert.match(out, /Cuota semanal: 50% consumido/);
     fs.rmSync(path.join(installDir, 'rate_limits.json'));
   });
 

@@ -222,7 +222,7 @@ function formatBogota(ms) {
   return `${wd} ${p.day}/${p.month} ${p.hour}:${p.minute}`;
 }
 
-// Devuelve { remaining, resetsAtMs } o null si el dato no existe, es
+// Devuelve { used, resetsAtMs } o null si el dato no existe, es
 // inválido o su ventana ya se reinició.
 function windowStatus(win, now = Date.now()) {
   if (!win || typeof win !== 'object') return null;
@@ -230,8 +230,7 @@ function windowStatus(win, now = Date.now()) {
   if (win.used_percentage === null || win.used_percentage === undefined || !Number.isFinite(used)) return null;
   const resetsAtMs = parseResetsAt(win.resets_at);
   if (resetsAtMs === null || resetsAtMs <= now) return null;
-  const remaining = Math.min(100, Math.max(0, 100 - used));
-  return { remaining, resetsAtMs };
+  return { used: Math.min(100, Math.max(0, used)), resetsAtMs };
 }
 
 // Motivo por el que una ventana no sirve, o null si es válida.

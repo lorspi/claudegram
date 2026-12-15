@@ -3,7 +3,7 @@
 # 📨 Claudegram
 
 **Avisos de Claude Code en tu Telegram.**
-Entérate cuando Claude necesita tu permiso, te está esperando o terminó de responder, con la cuota que te queda.
+Entérate cuando Claude necesita tu permiso, te está esperando o terminó de responder, con la cuota que llevas consumida.
 
 ![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-339933?logo=node.js&logoColor=white)
 ![Sin dependencias](https://img.shields.io/badge/dependencias-0-blue)
@@ -22,7 +22,7 @@ Deja a Claude Code trabajando, vete por un café y recibe un mensaje cuando te n
 |---|---|---|
 | 🔔 **Necesita tu permiso** | Claude espera que apruebes una acción | Proyecto y motivo |
 | 🔔 **Te está esperando** | Claude terminó y lleva un rato sin respuesta tuya | Proyecto y motivo |
-| ✅ **Terminó** | Claude acaba de responder | Proyecto, extracto del último mensaje y cuota restante |
+| ✅ **Terminó** | Claude acaba de responder | Proyecto, extracto del último mensaje y cuota consumida |
 
 Así se ve un aviso de "terminó":
 
@@ -32,8 +32,8 @@ Así se ve un aviso de "terminó":
 Listo, agregué las pruebas del parser y todas pasan. También corregí el
 caso de fechas vacías que fallaba en Windows…
 
-Cuota 5 h: 76.5% restante (reinicia mar 15/12 18:30)
-Cuota semanal: 58% restante (reinicia sáb 19/12 15:00)
+Cuota 5 h: 23.5% consumido (reinicia mar 15/12 18:30)
+Cuota semanal: 42% consumido (reinicia sáb 19/12 15:00)
 ```
 
 ### Características
@@ -127,7 +127,7 @@ Volver a ejecutar `node install.js` es seguro: actualiza los scripts sin duplica
 
 ## Cuota
 
-El aviso de "terminó" muestra cuánto te queda de la cuota de 5 horas y de la semanal, cada una con su hora de reinicio en **hora de Colombia (America/Bogota)**. Restante = 100 − % usado.
+El aviso de "terminó" muestra qué porcentaje llevas consumido de la cuota de 5 horas y de la semanal, cada una con su hora de reinicio en **hora de Colombia (America/Bogota)**.
 
 Claudegram busca el dato en dos fuentes, en este orden:
 

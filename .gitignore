@@ -1,0 +1,5 @@
+node_modules/
+config.json
+rate_limits.json
+state.json
+error.log

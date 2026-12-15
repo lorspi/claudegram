@@ -1,0 +1,14 @@
+{
+  "name": "claudegram",
+  "version": "1.0.0",
+  "description": "Avisos de Claude Code por Telegram (hooks Notification y Stop + statusline con cuota)",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "setup": "node install.js",
+    "uninstall-hooks": "node uninstall.js",
+    "test": "node test/run-tests.js",
+    "send-test": "node src/send-test.js"
+  }
+}

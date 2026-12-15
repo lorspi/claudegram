@@ -70,7 +70,7 @@ Cuota semanal: 58% restante (reinicia sáb 19/12 15:00)
 ### 2. Instala Claudegram
 
 ```bash
-git clone <url-de-este-repositorio> claudegram
+git clone https://github.com/lorspi/claudegram.git
 cd claudegram
 node install.js
 ```

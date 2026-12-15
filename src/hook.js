@@ -16,9 +16,9 @@ function buildNotification(input) {
   const type = input.notification_type || '';
   const reason = REASONS[type] || 'Necesita tu atención';
   const detail = lib.excerpt(input.message || '', 300);
-  let text = `🔔 ${project}\n${reason}`;
-  if (detail && detail !== reason) text += `\n${detail}`;
-  return text;
+  let html = `<b>🔔 ${lib.escapeHtml(project)}</b>\n${reason}`;
+  if (detail && detail !== reason) html += `\n${lib.escapeHtml(detail)}`;
+  return html;
 }
 
 // Respaldo por si una versión de Claude Code no envía last_assistant_message:
@@ -49,10 +49,13 @@ function lastMessageFromTranscript(file) {
   return '';
 }
 
+// Línea de cuota (texto plano; va dentro de un bloque de código). Las
+// etiquetas se alinean para que los porcentajes queden en columna.
 function quotaLine(label, win, now, reason) {
   const st = lib.windowStatus(win, now);
-  if (!st) return `${label}: cuota no disponible${reason ? ` (${reason})` : ''}`;
-  return `${label}: ${lib.formatPercent(st.used)} consumido (reinicia ${lib.formatBogota(st.resetsAtMs)})`;
+  const head = `${label}:`.padEnd('Cuota semanal:'.length + 1);
+  if (!st) return `${head}cuota no disponible${reason ? ` (${reason})` : ''}`;
+  return `${head}${lib.formatPercent(st.used)}`;
 }
 
 // Elige la cuota de cada ventana: primero el dato de la statusline; si no
@@ -85,13 +88,15 @@ async function buildStop(input, now = Date.now()) {
   const project = lib.displayProjectName(input);
   const last = input.last_assistant_message || lastMessageFromTranscript(input.transcript_path);
   const q = await resolveQuota(now);
-  const lines = [`✅ ${project} terminó`];
-  const ex = lib.excerpt(last);
-  if (ex) lines.push('', ex);
-  lines.push('',
+  const parts = [`<b>✅ ${lib.escapeHtml(project)} terminó</b>`];
+  const ex = lib.markdownExcerptHtml(last);
+  if (ex) parts.push(ex);
+  const quota = [
     quotaLine('Cuota 5 h', q.five_hour.win, now, q.five_hour.reason),
-    quotaLine('Cuota semanal', q.seven_day.win, now, q.seven_day.reason));
-  return lines.join('\n');
+    quotaLine('Cuota semanal', q.seven_day.win, now, q.seven_day.reason),
+  ].join('\n');
+  parts.push(`<pre>${lib.escapeHtml(quota)}</pre>`);
+  return parts.join('\n\n');
 }
 
 async function main() {

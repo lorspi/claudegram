@@ -32,9 +32,11 @@ Así se ve un aviso de "terminó":
 Listo, agregué las pruebas del parser y todas pasan. También corregí el
 caso de fechas vacías que fallaba en Windows…
 
-Cuota 5 h: 23.5% consumido (reinicia mar 15/12 18:30)
-Cuota semanal: 42% consumido (reinicia sáb 19/12 15:00)
+Cuota 5 h:     23.5%
+Cuota semanal: 42%
 ```
+
+En Telegram, el título va en **negrilla**, el extracto conserva el formato de Claude (negrilla, cursiva, tachado y `código`) y la cuota aparece en un bloque de código, con los porcentajes en columna.
 
 ### Características
 
@@ -49,6 +51,9 @@ Cuota semanal: 42% consumido (reinicia sáb 19/12 15:00)
 ---
 
 ## Instalación
+
+> [!TIP]
+> ¿Prefieres que Claude Code lo haga por ti? Crea el bot (paso 1) y usa el prompt de [Instalar o actualizar con Claude Code](#instalar-o-actualizar-con-claude-code).
 
 ### 1. Crea tu bot de Telegram
 
@@ -105,6 +110,39 @@ node ~/.claude/claudegram/send-test.js
 
 Si te llega `🧪 Claudegram funciona`, está todo listo. Reinicia Claude Code para que cargue los hooks.
 
+### Instalar o actualizar con Claude Code
+
+Crea primero el bot y consigue tu chat ID ([paso 1](#1-crea-tu-bot-de-telegram)). Luego abre Claude Code en cualquier carpeta y pégale este prompt. Sirve tanto para instalar por primera vez como para actualizar a la última versión:
+
+```text
+Instala o actualiza Claudegram (avisos de Claude Code por Telegram) desde
+https://github.com/lorspi/claudegram siguiendo estos pasos:
+
+1. Si ya existe una copia del repositorio en ~/claudegram, actualízala con
+   "git pull". Si no existe, clónalo en ~/claudegram.
+2. Verifica que tengo Node 18 o superior.
+3. Desde la carpeta del repositorio ejecuta: node install.js --usage-api
+   Es seguro repetirlo: actualiza los scripts, conserva mi configuración, hace
+   una copia de respaldo de settings.json y no duplica los hooks.
+4. Revisa ~/.claude/claudegram/config.json SIN leer ni mostrar su contenido,
+   porque el botToken es secreto. Comprueba solo si los campos tienen valor con:
+   node -e "const c=require(require('path').join(require('os').homedir(),'.claude','claudegram','config.json'));console.log({botToken:Boolean(c.botToken),chatId:Boolean(c.chatId),usageApi:c.usageApi})"
+   - Si botToken o chatId están vacíos, NO me pidas que los pegue en el chat ni
+     los escribas tú. Dime la ruta exacta del archivo para que yo lo edite con
+     este formato y espera a que te confirme que lo guardé:
+     { "botToken": "<token de @BotFather>", "chatId": "<mi chat ID>", "usageApi": true }
+   - No cambies botToken ni chatId si ya tienen valor.
+5. Ejecuta: node ~/.claude/claudegram/send-test.js
+   Dime si el mensaje llegó. Si falla, muéstrame el error y las últimas líneas
+   de ~/.claude/claudegram/error.log (ese archivo nunca contiene el token).
+6. Al final, recuérdame reiniciar Claude Code para que cargue los hooks.
+```
+
+> [!NOTE]
+> - `--usage-api` activa el [respaldo de cuota](#2-endpoint-de-uso-opcional-desactivado-por-defecto). Si no lo quieres, cámbialo por `--no-usage-api` en el paso 3 y pon `"usageApi": false` en el formato del paso 4.
+> - Si guardas tus repositorios en otra carpeta, cambia `~/claudegram` por esa ruta.
+> - Claude Code te pedirá permiso para ejecutar los comandos; revísalos antes de aceptar.
+
 ---
 
 ## Uso
@@ -127,7 +165,7 @@ Volver a ejecutar `node install.js` es seguro: actualiza los scripts sin duplica
 
 ## Cuota
 
-El aviso de "terminó" muestra qué porcentaje llevas consumido de la cuota de 5 horas y de la semanal, cada una con su hora de reinicio en **hora de Colombia (America/Bogota)**.
+El aviso de "terminó" muestra qué porcentaje llevas consumido de la cuota de 5 horas y de la semanal.
 
 Claudegram busca el dato en dos fuentes, en este orden:
 

@@ -137,18 +137,29 @@ function fetchUsageApi({ timeoutMs = 5000 } = {}) {
   });
 }
 
-// Envía un mensaje de texto plano. Nunca lanza: resuelve { ok, error }.
+// Envía un mensaje con formato HTML de Telegram. Nunca lanza: resuelve
+// { ok, error }. Si Telegram rechaza el HTML, reintenta como texto plano.
 // CLAUDEGRAM_DRY_RUN=1 imprime el mensaje en stdout en vez de enviarlo.
-function sendTelegram(text, { timeoutMs = 8000 } = {}) {
-  return new Promise((resolve) => {
-    if (process.env.CLAUDEGRAM_DRY_RUN === '1') {
-      process.stdout.write(`--- MENSAJE (dry run) ---\n${text}\n--- FIN ---\n`);
-      return resolve({ ok: true, dryRun: true });
-    }
-    const cfg = loadConfig();
-    if (!cfg.ok) return resolve({ ok: false, error: `Falta botToken o chatId en ${CONFIG_FILE}` });
+async function sendTelegram(html, { timeoutMs = 8000 } = {}) {
+  if (process.env.CLAUDEGRAM_DRY_RUN === '1') {
+    process.stdout.write(`--- MENSAJE (dry run) ---\n${html}\n--- FIN ---\n`);
+    return { ok: true, dryRun: true };
+  }
+  const cfg = loadConfig();
+  if (!cfg.ok) return { ok: false, error: `Falta botToken o chatId en ${CONFIG_FILE}` };
+  const started = Date.now();
+  const first = await postMessage(cfg, { text: html, parse_mode: 'HTML' }, timeoutMs);
+  const left = timeoutMs - (Date.now() - started);
+  if (!first.ok && first.status === 400 && /parse entities/i.test(first.error) && left > 500) {
+    logError('telegram', `HTML rechazado, se envía como texto plano: ${first.error}`);
+    return postMessage(cfg, { text: htmlToPlain(html) }, left);
+  }
+  return first;
+}
 
-    const body = JSON.stringify({ chat_id: cfg.chatId, text, disable_web_page_preview: true });
+function postMessage(cfg, fields, timeoutMs) {
+  return new Promise((resolve) => {
+    const body = JSON.stringify({ chat_id: cfg.chatId, disable_web_page_preview: true, ...fields });
     let settled = false;
     const finish = (r) => { if (!settled) { settled = true; clearTimeout(timer); resolve(r); } };
 
@@ -167,7 +178,7 @@ function sendTelegram(text, { timeoutMs = 8000 } = {}) {
       res.on('end', () => {
         const parsed = parseJson(data);
         if (res.statusCode === 200 && parsed.ok) finish({ ok: true });
-        else finish({ ok: false, error: `HTTP ${res.statusCode}: ${parsed.description || data.slice(0, 200)}` });
+        else finish({ ok: false, status: res.statusCode, error: `HTTP ${res.statusCode}: ${parsed.description || data.slice(0, 200)}` });
       });
       res.on('error', (e) => finish({ ok: false, error: e.message }));
     });
@@ -197,6 +208,85 @@ function excerpt(text, max = EXCERPT_MAX) {
   const chars = Array.from(clean);
   if (chars.length <= max) return clean;
   return chars.slice(0, max - 1).join('').trimEnd() + '…';
+}
+
+// --- Formato HTML de Telegram ----------------------------------------------
+function escapeHtml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function htmlToPlain(html) {
+  return String(html).replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+// Convierte el Markdown habitual de Claude en segmentos con estilo:
+// **negrilla** / __negrilla__, *cursiva*, ~~tachado~~, `código`,
+// [texto](url) → texto, y títulos "# ..." → negrilla. Lo que no cierra
+// se deja tal cual. Devuelve [{ text, b, i, s, code }].
+function markdownSegments(md) {
+  let src = String(md || '')
+    .replace(/^\s*```[^\n]*$/gm, '')               // vallas de bloques de código
+    .replace(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/gm, '**$1**') // títulos
+    .replace(/\[([^\]\n]+)\]\((?:[^()\s]|\([^()\s]*\))+\)/g, '$1') // enlaces
+    .replace(/\s+/g, ' ').trim();
+  const segs = [];
+  const st = { b: false, i: false, s: false };
+  let buf = '';
+  const flush = () => { if (buf) { segs.push({ text: buf, ...st, code: false }); buf = ''; } };
+  const closes = (tok, from) => src.indexOf(tok, from) !== -1;
+  for (let k = 0; k < src.length;) {
+    const rest = src.slice(k);
+    if (rest[0] === '`') {
+      const close = src.indexOf('`', k + 1);
+      if (close > k + 1) {
+        flush();
+        segs.push({ text: src.slice(k + 1, close), b: st.b, i: st.i, s: st.s, code: true });
+        k = close + 1; continue;
+      }
+    }
+    let tok = null; let key = null;
+    if (rest.startsWith('**') || rest.startsWith('__')) { tok = rest.slice(0, 2); key = 'b'; }
+    else if (rest.startsWith('~~')) { tok = '~~'; key = 's'; }
+    else if (rest[0] === '*') { tok = '*'; key = 'i'; }
+    if (tok) {
+      const next = src[k + tok.length] || '';
+      const prev = src[k - 1] || ' ';
+      // Abre solo si lo que sigue no es espacio y hay cierre más adelante;
+      // cierra solo si lo anterior no es espacio.
+      const canOpen = !st[key] && next && next !== ' ' && closes(tok, k + tok.length + 1);
+      const canClose = st[key] && prev !== ' ';
+      if (canOpen || canClose) { flush(); st[key] = !st[key]; k += tok.length; continue; }
+    }
+    buf += src[k]; k++;
+  }
+  flush();
+  return segs;
+}
+
+// Extracto en HTML: como excerpt(), pero interpretando el Markdown y
+// contando solo el texto visible. Las etiquetas siempre quedan cerradas.
+function markdownExcerptHtml(md, max = EXCERPT_MAX) {
+  const segs = markdownSegments(md);
+  const total = segs.reduce((n, sg) => n + Array.from(sg.text).length, 0);
+  let budget = total <= max ? Infinity : max - 1;
+  const out = [];
+  for (const sg of segs) {
+    if (budget <= 0) break;
+    let chars = Array.from(sg.text);
+    if (chars.length > budget) chars = chars.slice(0, budget);
+    budget -= chars.length;
+    let text = chars.join('');
+    if (budget <= 0) text = text.trimEnd();
+    if (!text) continue;
+    let h = escapeHtml(text);
+    if (sg.code) h = `<code>${h}</code>`;
+    if (sg.s) h = `<s>${h}</s>`;
+    if (sg.i) h = `<i>${h}</i>`;
+    if (sg.b) h = `<b>${h}</b>`;
+    out.push(h);
+  }
+  return out.join('') + (total > max ? '…' : '');
 }
 
 // resets_at puede venir como epoch (segundos o milisegundos, número o texto)
@@ -248,6 +338,6 @@ function formatPercent(n) {
 module.exports = {
   HOME_DIR, CONFIG_FILE, STATE_FILE, RATE_FILE, LOG_FILE, TZ, EXCERPT_MAX,
   readJson, writeJsonAtomic, logError, readStdin, parseJson, loadConfig,
-  sendTelegram, projectName, displayProjectName, excerpt, parseResetsAt, formatBogota,
+  sendTelegram, escapeHtml, htmlToPlain, markdownSegments, markdownExcerptHtml, projectName, displayProjectName, excerpt, parseResetsAt, formatBogota,
   windowStatus, windowProblem, formatPercent, fetchUsageApi, credentialsFile,
 };

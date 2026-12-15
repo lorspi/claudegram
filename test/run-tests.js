@@ -112,20 +112,30 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     assert.strictEqual(cache.rate_limits.seven_day.used_percentage, 41.2);
   });
 
-  await test('Stop: proyecto, extracto ≤300 caracteres y cuota con hora de Bogotá', () => {
+  await test('Stop: título en negrilla, extracto ≤300 caracteres y cuota en bloque de código', () => {
     const long = 'Listo. '.repeat(100) + '🎉'.repeat(50);
     const r = hook('stop', { hook_event_name: 'Stop', cwd: '/home/usuario/mi-proyecto', last_assistant_message: long });
     assert.strictEqual(r.status, 0, r.stderr);
     const msg = r.stdout.split('--- MENSAJE (dry run) ---\n')[1].split('\n--- FIN ---')[0];
-    const lines = msg.split('\n');
-    assert.strictEqual(lines[0], '✅ Mi-proyecto terminó');
-    assert.ok(Array.from(lines[2]).length <= 300, `extracto de ${Array.from(lines[2]).length}`);
-    assert.ok(lines[2].endsWith('…'));
-    assert.match(msg, /Cuota 5 h: 23\.5% consumido \(reinicia \S+ \d\d\/\d\d \d\d:\d\d\)/);
-    assert.match(msg, /Cuota semanal: 41\.2% consumido/);
-    const expected = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(reset5 * 1000));
-    assert.ok(msg.includes(expected), `esperaba la hora ${expected} en:\n${msg}`);
+    const parts = msg.split('\n\n');
+    assert.strictEqual(parts[0], '<b>✅ Mi-proyecto terminó</b>');
+    assert.ok(Array.from(parts[1]).length <= 300, `extracto de ${Array.from(parts[1]).length}`);
+    assert.ok(parts[1].endsWith('…'));
+    assert.strictEqual(parts[2], '<pre>Cuota 5 h:     23.5%\nCuota semanal: 41.2%</pre>');
     console.log(`\nEjemplo de mensaje Stop:\n${msg}\n`);
+  });
+
+  await test('Markdown del extracto → HTML de Telegram', () => {
+    const lib = require(path.join(installDir, 'lib.js'));
+    const md = '# Resumen\n**Novedades:** el commit \`e60e9d7\` usa *cursiva*, ~~tachado~~ y [docs](https://x.y/a_(b)).\nsnake_case_var y 2 * 3 * 4 quedan igual; <tag> & más.';
+    assert.strictEqual(lib.markdownExcerptHtml(md),
+      '<b>Resumen</b> <b>Novedades:</b> el commit <code>e60e9d7</code> usa <i>cursiva</i>, <s>tachado</s> y docs. ' +
+      'snake_case_var y 2 * 3 * 4 quedan igual; &lt;tag&gt; &amp; más.');
+    // El corte nunca deja etiquetas abiertas y cuenta solo el texto visible.
+    const cut = lib.markdownExcerptHtml('**' + 'a'.repeat(400) + '**', 300);
+    assert.strictEqual(cut, '<b>' + 'a'.repeat(299) + '</b>…');
+    // Sin cierre, los asteriscos se quedan como texto.
+    assert.strictEqual(lib.markdownExcerptHtml('**sin cierre'), '**sin cierre');
   });
 
   const writeCache = (rl) => fs.writeFileSync(path.join(installDir, 'rate_limits.json'), JSON.stringify({ rate_limits: rl }));
@@ -134,15 +144,15 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
   await test('ventana ya reiniciada → "cuota no disponible"', () => {
     writeCache({ five_hour: { used_percentage: 90, resets_at: nowS() - 60 }, seven_day: { used_percentage: 10, resets_at: reset7 } });
     const m = stopMsg();
-    assert.match(m, /Cuota 5 h: cuota no disponible/);
-    assert.match(m, /Cuota semanal: 10% consumido/);
+    assert.match(m, /Cuota 5 h: +cuota no disponible/);
+    assert.match(m, /Cuota semanal: +10%/);
   });
 
   await test('sin archivo de cuota → "cuota no disponible" en ambas', () => {
     fs.rmSync(path.join(installDir, 'rate_limits.json'));
     const m = stopMsg();
-    assert.match(m, /Cuota 5 h: cuota no disponible/);
-    assert.match(m, /Cuota semanal: cuota no disponible/);
+    assert.match(m, /Cuota 5 h: +cuota no disponible/);
+    assert.match(m, /Cuota semanal: +cuota no disponible/);
   });
 
   await test('resets_at en ISO, en milisegundos y como texto numérico', () => {
@@ -151,25 +161,25 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
       seven_day: { used_percentage: 20, resets_at: Date.now() + 86400e3 },
     });
     let m = stopMsg();
-    assert.match(m, /Cuota 5 h: 50% consumido/);
-    assert.match(m, /Cuota semanal: 20% consumido/);
+    assert.match(m, /Cuota 5 h: +50%/);
+    assert.match(m, /Cuota semanal: +20%/);
     writeCache({ five_hour: { used_percentage: 5, resets_at: String(reset5) }, seven_day: { used_percentage: null, resets_at: reset7 } });
     m = stopMsg();
-    assert.match(m, /Cuota 5 h: 5% consumido/);
-    assert.match(m, /Cuota semanal: cuota no disponible/);
+    assert.match(m, /Cuota 5 h: +5%/);
+    assert.match(m, /Cuota semanal: +cuota no disponible/);
   });
 
   await test('nombre del proyecto con mayúscula inicial (también con tildes y emoji)', () => {
-    assert.match(hook('stop', { cwd: '/p/ñandú-app' }).stdout, /✅ Ñandú-app terminó/);
+    assert.match(hook('stop', { cwd: '/p/ñandú-app' }).stdout, /<b>✅ Ñandú-app terminó<\/b>/);
     assert.match(hook('stop', { cwd: '/p/🚀cohete' }).stdout, /✅ 🚀cohete terminó/);
     assert.match(hook('stop', { cwd: '/p/YaMayus' }).stdout, /✅ YaMayus terminó/);
   });
 
   await test('Notification permission_prompt e idle_prompt', () => {
     let r = hook('notification', { cwd: '/p/demo', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' });
-    assert.match(r.stdout, /🔔 Demo\nNecesita tu permiso\nClaude needs your permission to use Bash/);
+    assert.match(r.stdout, /<b>🔔 Demo<\/b>\nNecesita tu permiso\nClaude needs your permission to use Bash/);
     r = hook('notification', { cwd: 'C:\\Users\\usuario\\proyecto-win\\', notification_type: 'idle_prompt', message: 'Claude is waiting for your input' });
-    assert.match(r.stdout, /🔔 Proyecto-win\nEstá esperando tu respuesta/);
+    assert.match(r.stdout, /<b>🔔 Proyecto-win<\/b>\nEstá esperando tu respuesta/);
   });
 
   await test('JSON vacío o basura en stdin: termina con 0 sin salida', () => {
@@ -232,7 +242,7 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     hits = 0;
     const { out } = await hookAsync({ cwd: '/p/demo' });
     assert.strictEqual(hits, 0);
-    assert.match(out, /Cuota 5 h: cuota no disponible \(la statusline no ha recibido rate_limits\)/);
+    assert.match(out, /Cuota 5 h: +cuota no disponible \(la statusline no ha recibido rate_limits\)/);
   });
 
   await test('respaldo: sin dato de statusline usa el endpoint (resets_at ISO) con el token', async () => {
@@ -242,8 +252,8 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     assert.strictEqual(code, 0);
     assert.strictEqual(hits, 1);
     assert.strictEqual(lastAuth, `Bearer ${FAKE_OAUTH}`);
-    assert.match(out, /Cuota 5 h: 12% consumido \(reinicia /);
-    assert.match(out, /Cuota semanal: 30% consumido \(reinicia /);
+    assert.match(out, /Cuota 5 h: +12%/);
+    assert.match(out, /Cuota semanal: +30%/);
     assert.ok(!out.includes(FAKE_OAUTH));
   });
 
@@ -252,20 +262,20 @@ const statusline = (payload) => run([path.join(installDir, 'statusline.js')], { 
     hits = 0;
     let { out } = await hookAsync({ cwd: '/p/demo' });
     assert.strictEqual(hits, 1);
-    assert.match(out, /Cuota 5 h: 40% consumido/);
-    assert.match(out, /Cuota semanal: 30% consumido/);
+    assert.match(out, /Cuota 5 h: +40%/);
+    assert.match(out, /Cuota semanal: +30%/);
     writeCache({ five_hour: { used_percentage: 40, resets_at: reset5 }, seven_day: { used_percentage: 50, resets_at: reset7 } });
     hits = 0;
     ({ out } = await hookAsync({ cwd: '/p/demo' }));
     assert.strictEqual(hits, 0);
-    assert.match(out, /Cuota semanal: 50% consumido/);
+    assert.match(out, /Cuota semanal: +50%/);
     fs.rmSync(path.join(installDir, 'rate_limits.json'));
   });
 
   await test('token vencido (401) → motivo "sesión vencida"', async () => {
     mode = '401';
     const { out } = await hookAsync({ cwd: '/p/demo' });
-    assert.match(out, /Cuota 5 h: cuota no disponible \(sesión vencida: abre Claude Code para renovarla\)/);
+    assert.match(out, /Cuota 5 h: +cuota no disponible \(sesión vencida: abre Claude Code para renovarla\)/);
   });
 
   await test('sin .credentials.json → motivo "sin credenciales"', async () => {

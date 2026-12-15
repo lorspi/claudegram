@@ -12,11 +12,11 @@ async function main() {
   const cwd = process.cwd();
   let text;
   if (kind === 'stop') {
-    text = await buildStop({ cwd, last_assistant_message: 'Mensaje de prueba de Claudegram: así se verá el aviso cuando Claude termine de responder.' });
+    text = await buildStop({ cwd, last_assistant_message: 'Mensaje de prueba de **Claudegram**: así se verá el aviso cuando Claude termine de responder. Admite **negrilla**, *cursiva*, `código` y ~~tachado~~.' });
   } else if (kind === 'notification') {
     text = buildNotification({ cwd, notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' });
   } else {
-    text = `🧪 Claudegram funciona\nMensaje de prueba enviado ${lib.formatBogota(Date.now())} (hora de Bogotá).`;
+    text = `<b>🧪 Claudegram funciona</b>\nMensaje de prueba enviado ${lib.formatBogota(Date.now())} (hora de Bogotá).`;
   }
   if (!lib.loadConfig().ok && process.env.CLAUDEGRAM_DRY_RUN !== '1') {
     console.error(`Falta botToken o chatId. Edita ${lib.CONFIG_FILE}`);
